@@ -1,0 +1,39 @@
+name: ClawGuardian CI Gate
+description: Static-scan a skill directory and fail the job when ClawGuardian blocks it. Writes a SARIF report.
+branding:
+  icon: shield
+  color: green
+inputs:
+  path:
+    description: Skill directory to scan, relative to the caller workspace.
+    required: false
+    default: '.'
+  fail-on-review:
+    description: Also fail when the recommendation is review.
+    required: false
+    default: 'false'
+  sarif:
+    description: SARIF file to write, relative to the caller workspace.
+    required: false
+    default: clawguardian.sarif
+runs:
+  using: composite
+  steps:
+    - name: Scan skill
+      shell: bash
+      env:
+        SKILL_PATH: ${{ inputs.path }}
+        SARIF_PATH: ${{ inputs.sarif }}
+        FAIL_ON_REVIEW: ${{ inputs.fail-on-review }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        if [ ! -f "$ACTION_PATH/dist/cli/index.js" ]; then
+          npm ci --prefix "$ACTION_PATH"
+          npm run build --prefix "$ACTION_PATH"
+        fi
+        args=(ci "$SKILL_PATH" --format sarif --output "$SARIF_PATH")
+        if [ "$FAIL_ON_REVIEW" = "true" ]; then
+          args+=(--fail-on-review)
+        fi
+        node "$ACTION_PATH/dist/cli/index.js" "${args[@]}"

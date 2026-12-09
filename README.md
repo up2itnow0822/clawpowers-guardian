@@ -76,6 +76,34 @@ if (result.recommendation === 'block') {
 }
 ```
 
+### CI gate
+
+`ci` exits 1 when the skill is blocked, and exits 1 when the path is missing. A missing directory is not treated as safe. `--format` and `--output` write the same JSON or SARIF report as `scan`.
+
+```bash
+node dist/cli/index.js ci ./skills/untrusted-skill --format sarif --output clawguardian.sarif
+```
+
+GitHub Action (`action.yml` in this repo). Point `path` at the skill directory, not at a repo that contains this scanner's own source, because the rule strings match themselves.
+
+```yaml
+- uses: up2itnow0822/clawpowers-guardian@v0.2.0
+  with:
+    path: ./skills/untrusted-skill
+    fail-on-review: false
+    sarif: clawguardian.sarif
+```
+
+### Plans & Managed CI Gate
+
+| Tier | Price | Includes |
+|---|---|---|
+| **Free OSS CLI & GitHub Action** | `$0/mo` | Local static scan (`npx clawpowers-guardian`), `ci` SARIF gate, open-source MIT GitHub Action |
+| **Pro CI Gate** | `$49/mo` | Managed PR gate updates, continuous CVE/infostealer rule packs, SARIF history, Verified Safe badge |
+| **Team Registry Shield** | `$249/mo` | Org-wide skill allowlist policy, behavioral monitoring API, Slack/webhook alerts, SLA |
+
+Full details, Terms, Privacy, and self-serve cancellation: [ClawGuardian Product Page](https://up2itnow0822.github.io/clawpowers-guardian/) · [GitHub Issues](https://github.com/up2itnow0822/clawpowers-guardian/issues) (non-custodial Stripe Checkout & GitHub Marketplace billing; cancel online anytime).
+
 ### Policy configuration
 
 ```yaml

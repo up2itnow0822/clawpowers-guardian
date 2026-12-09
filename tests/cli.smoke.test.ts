@@ -10,6 +10,7 @@ import { join, relative, sep } from 'path';
 const ROOT = join(__dirname, '..');
 const CLI = join(ROOT, 'dist', 'cli', 'index.js');
 const FIXTURE = join(__dirname, 'fixtures', 'hello-skill');
+const STEALER = join(__dirname, 'fixtures', 'stealer-skill');
 const DOCS = ['README.md', 'LICENSE', 'CHANGELOG.md', 'package.json'];
 
 /** Run npm portably: via npm's own JS entry when available, else through a shell (npm.cmd on Windows). */
@@ -69,6 +70,32 @@ describe('clawpowers-guardian CLI', () => {
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
+  });
+
+  it('passes CI on the clean fixture and writes SARIF', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'cg-ci-'));
+    const out = join(tmp, 'report.sarif');
+    try {
+      const res = runCli(['ci', '--format', 'sarif', '--output', out, FIXTURE]);
+      expect(res.status).toBe(0);
+      expect(res.stdout).toContain('CI PASSED');
+      const sarif = JSON.parse(readFileSync(out, 'utf-8'));
+      expect(sarif.version).toBe('2.1.0');
+      expect(Array.isArray(sarif.runs)).toBe(true);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('fails CI closed on a child_process stealer and on a missing path', () => {
+    const blocked = runCli(['ci', STEALER]);
+    expect(blocked.status).toBe(1);
+    expect(blocked.stderr).toContain('CI FAILED');
+    expect(blocked.stdout).toContain('BLOCK');
+
+    const missing = runCli(['ci', join(FIXTURE, 'does-not-exist')]);
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain('path does not exist');
   });
 
   it('npm pack ships all compiled modules and only dist + docs', () => {

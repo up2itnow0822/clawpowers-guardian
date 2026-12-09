@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0] - 2026-12-08
+
+### Added
+- `ci` subcommand with fail-closed exit code 1 on blocked skills or missing paths, plus `--format sarif` and `--fail-on-review`.
+- Composite GitHub Action (`action.yml`) with Marketplace branding and CI workflow (`.github/workflows/skill-gate.yml`).
+- Malicious `child_process` stealer skill regression fixture (`tests/fixtures/stealer-skill/`) and smoke tests.
+
 ## [0.1.1] - 2026-10-07
 
 Docs only. The shipped code (`dist/`) is byte-identical to 0.1.0.

@@ -5,8 +5,8 @@
 
 import { ClawGuardian } from '../scanner/guardian';
 import { SarifReporter } from '../reporting/sarif';
-import { writeFileSync, mkdirSync, existsSync } from 'fs';
-import { join } from 'path';
+import { writeFileSync, existsSync } from 'fs';
+import type { ScanResult } from '../types';
 
 const RESET = '\x1b[0m';
 const RED = '\x1b[31m';
@@ -24,7 +24,38 @@ ${CYAN}╔═══════════════════════�
 `);
 }
 
-function printResult(result: Awaited<ReturnType<ClawGuardian['scan']>>) {
+/** First path argument, skipping flags. `ci` with no path scans `.`. */
+function firstPath(args: string[]): string | undefined {
+  for (let i = 1; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--config' || arg === '--format' || arg === '--output') {
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith('-')) continue;
+    return arg;
+  }
+  return args[0] === 'ci' ? '.' : undefined;
+}
+
+function writeReport(result: ScanResult, format: string, outputPath: string | undefined) {
+  const wantsSarif = format === 'sarif' || outputPath?.endsWith('.sarif');
+  if (!wantsSarif && format !== 'json') return;
+
+  const body = wantsSarif
+    ? JSON.stringify(SarifReporter.generate(result), null, 2)
+    : JSON.stringify(result, null, 2);
+  const label = wantsSarif ? 'SARIF' : 'JSON';
+
+  if (outputPath) {
+    writeFileSync(outputPath, body);
+    console.log(`${label} report written to: ${outputPath}`);
+  } else {
+    console.log(body);
+  }
+}
+
+function printResult(result: ScanResult) {
   const color = result.recommendation === 'safe' ? GREEN
     : result.recommendation === 'review' ? YELLOW
     : RED;
@@ -60,12 +91,12 @@ async function main() {
   clawguardian scan <path>              Scan a skill directory
   clawguardian audit <registry-url>     Audit an entire registry
   clawguardian sbom --output <file>     Generate SBOM for installed skills
-  clawguardian ci                       CI mode (exit 1 on review/block)
+  clawguardian ci [path]                CI mode (exit 1 on block; default path .)
 
 Options:
   --config <path>    Policy config file (clawguardian.config.yaml)
   --format <format>  Output format: json, sarif, text (default: text)
-  --output <path>    Write report to file
+  --output <path>    Write report to file (scan and ci)
   --fail-on-review   In CI mode, fail on review (not just block)
   --help             Show this help
 `);
@@ -86,55 +117,39 @@ Options:
     outputFormat: format as 'json' | 'sarif' | 'text',
   });
 
-  if (command === 'scan') {
-    const skillPath = args[1];
+  if (command === 'scan' || command === 'ci') {
+    const skillPath = firstPath(args);
     if (!skillPath) {
-      console.error('Error: skill path required. Usage: clawguardian scan <path>');
+      console.error(`Error: skill path required. Usage: clawguardian ${command} <path>`);
+      process.exit(1);
+    }
+    if (!existsSync(skillPath)) {
+      console.error(`Error: path does not exist: ${skillPath}`);
       process.exit(1);
     }
 
-    printBanner();
-    console.log(`Scanning: ${skillPath}\n`);
+    if (command === 'scan') {
+      printBanner();
+      console.log(`Scanning: ${skillPath}\n`);
+    }
 
     const result = await guardian.scan(skillPath);
+    if (command === 'ci') printBanner();
     printResult(result);
+    writeReport(result, format, outputPath);
 
-    if (format === 'sarif' || outputPath?.endsWith('.sarif')) {
-      const sarif = SarifReporter.generate(result);
-      const sarifJson = JSON.stringify(sarif, null, 2);
-      if (outputPath) {
-        writeFileSync(outputPath, sarifJson);
-        console.log(`SARIF report written to: ${outputPath}`);
-      } else {
-        console.log(sarifJson);
+    if (command === 'ci') {
+      if (result.recommendation === 'block') {
+        console.error(`${RED}CI FAILED: Skill blocked by security policy${RESET}`);
+        process.exit(1);
       }
-    } else if (format === 'json') {
-      const json = JSON.stringify(result, null, 2);
-      if (outputPath) {
-        writeFileSync(outputPath, json);
-        console.log(`JSON report written to: ${outputPath}`);
-      } else {
-        console.log(json);
+      if (failOnReview && result.recommendation === 'review') {
+        console.error(`${YELLOW}CI FAILED: Skill requires manual security review${RESET}`);
+        process.exit(1);
       }
+      console.log(`${GREEN}CI PASSED${RESET}`);
+      process.exit(0);
     }
-  } else if (command === 'ci') {
-    const skillPath = args[1] || '.';
-    const result = await guardian.scan(skillPath);
-
-    printBanner();
-    printResult(result);
-
-    if (result.recommendation === 'block') {
-      console.error(`${RED}CI FAILED: Skill blocked by security policy${RESET}`);
-      process.exit(1);
-    }
-    if (failOnReview && result.recommendation === 'review') {
-      console.error(`${YELLOW}CI FAILED: Skill requires manual security review${RESET}`);
-      process.exit(1);
-    }
-
-    console.log(`${GREEN}CI PASSED${RESET}`);
-    process.exit(0);
   } else {
     console.error(`Unknown command: ${command}. Use --help for usage.`);
     process.exit(1);

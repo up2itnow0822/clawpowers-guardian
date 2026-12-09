@@ -1,0 +1,39 @@
+name: skill-gate
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install, test, and build
+        run: |
+          set -euo pipefail
+          npm ci
+          npm test
+          npm run build
+
+      - name: Gate the clean fixture
+        uses: ./
+        with:
+          path: tests/fixtures/hello-skill
+          sarif: clawguardian.sarif
+
+      - name: Confirm SARIF
+        run: |
+          set -euo pipefail
+          node -e "const r=require('./clawguardian.sarif'); if (r.version !== '2.1.0') process.exit(1)"
