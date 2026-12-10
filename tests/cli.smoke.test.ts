@@ -93,7 +93,7 @@ describe('clawpowers-guardian CLI', () => {
 
 test.each([
   ['missing SARIF', 'process.exit(0);'],
-  ['truncated SARIF', 'require("node:fs").writeFileSync(process.argv[6], "{");'],
+  ['truncated SARIF', 'require("node:fs").writeFileSync(process.argv[7], "{");'],
   ['scanner crash', 'process.exit(3);'],
   ['deadline exceeded', 'setInterval(() => {}, 1000);'],
 ])('gate rejects %s', (_name, body) => {
