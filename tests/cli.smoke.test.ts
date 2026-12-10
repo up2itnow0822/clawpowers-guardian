@@ -3,7 +3,7 @@
  * that `npm pack` ships every compiled module the CLI needs (and nothing else).
  */
 import { execFileSync, spawnSync } from 'child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, relative, sep } from 'path';
 
@@ -89,4 +89,21 @@ describe('clawpowers-guardian CLI', () => {
     expect(files.filter((f) => f.endsWith('.js')).sort()).toEqual(expectedJs);
     expect(existsSync(CLI)).toBe(true);
   });
+});
+
+test.each([
+  ['missing SARIF', 'process.exit(0);'],
+  ['truncated SARIF', 'require("node:fs").writeFileSync(process.argv[6], "{");'],
+  ['scanner crash', 'process.exit(3);'],
+  ['deadline exceeded', 'setInterval(() => {}, 1000);'],
+])('gate rejects %s', (_name, body) => {
+  const dir = mkdtempSync(join(tmpdir(), 'cg-gate-'));
+  try {
+    const cli = join(dir, 'fixture.cjs');
+    writeFileSync(cli, body);
+    const { runGate } = require('../scripts/scan-gate.cjs');
+    expect(() => runGate('a'.repeat(40), join(dir, 'scan.sarif'), FIXTURE, [], cli, 250)).toThrow();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
