@@ -1,7 +1,7 @@
 {
   "name": "clawpowers-guardian",
   "version": "0.1.1",
-  "description": "Open-source security framework for AI agent skill ecosystems. Static analysis, behavioral monitoring, and trust scoring for OpenClaw skills and plugins.",
+  "description": "Static security scanner for AI agent skills and plugins.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [
@@ -19,8 +19,7 @@
     "test": "jest",
     "lint": "eslint src/ tests/",
     "prepare": "node scripts/prepare.cjs",
-    "scan": "node dist/cli/index.js scan",
-    "audit": "node dist/cli/index.js audit"
+    "scan": "node dist/cli/index.js scan"
   },
   "keywords": [
     "openclaw",
@@ -50,7 +49,8 @@
   "dependencies": {
     "chalk": "^5.3.0",
     "glob": "^10.3.0",
-    "yaml": "^2.3.0"
+    "yaml": "^2.3.0",
+    "typescript": "^5.4.0"
   },
   "devDependencies": {
     "@types/jest": "^29.5.0",
@@ -59,8 +59,7 @@
     "eslint": "^10.1.0",
     "globals": "^17.4.0",
     "jest": "^29.7.0",
-    "ts-jest": "^29.1.0",
-    "typescript": "^5.4.0"
+    "ts-jest": "^29.1.0"
   },
   "jest": {
     "testEnvironment": "node",

@@ -1,11 +1,11 @@
 /**
  * ClawGuardian - Main scanner orchestrator
  *
- * Coordinates the 5-stage scanning pipeline and produces
+ * Runs static analysis and produces
  * unified trust scores and recommendations.
  */
 
-import { readFileSync, existsSync } from 'fs';
+import { readFileSync, existsSync, readdirSync, statSync, lstatSync } from 'fs';
 import { join, basename } from 'path';
 import { parse as parseYaml } from 'yaml';
 import { StaticAnalyzer } from './static';
@@ -20,7 +20,6 @@ import type {
   Threat,
   SkillMetadata,
   ScanStage,
-  Recommendation,
 } from '../types';
 
 const DEFAULT_STAGES: ScanStage[] = ['static'];
@@ -55,62 +54,19 @@ export class ClawGuardian {
    * Scan a skill directory and return a full security assessment.
    */
   async scan(skillPath: string): Promise<ScanResult> {
+    if (!this.config.stages.length || this.config.stages.some(stage => stage !== 'static')) {
+      throw new Error('Only the static scan stage is supported');
+    }
+    if (!statSync(skillPath).isDirectory()) throw new Error('Scan path must be a directory');
     const startTime = Date.now();
     const metadata = this.extractMetadata(skillPath);
     const manifest = ManifestParser.parse(skillPath);
     const stages: StageResult[] = [];
     const allThreats: Threat[] = [];
 
-    // Stage 1: Static Analysis
-    if (this.config.stages.includes('static')) {
-      const staticResult = await this.runStage('static', async () => {
-        return this.staticAnalyzer.analyze(skillPath, metadata);
-      });
-      stages.push(staticResult);
-      allThreats.push(...staticResult.threats);
-    }
-
-    // Stage 2: Dynamic Analysis (sandboxed execution)
-    if (this.config.stages.includes('dynamic')) {
-      const dynamicResult = await this.runStage('dynamic', async () => {
-        // Phase 2: Sandboxed execution monitoring
-        // Requires partnership integration for behavioral sandbox
-        return { threats: [], score: 1.0 };
-      });
-      stages.push(dynamicResult);
-      allThreats.push(...dynamicResult.threats);
-    }
-
-    // Stage 3: Semantic Analysis (LLM-assisted)
-    if (this.config.stages.includes('semantic')) {
-      const semanticResult = await this.runStage('semantic', async () => {
-        // Phase 2: LLM-assisted injection detection
-        // Classifies skill outputs for prompt injection patterns
-        return { threats: [], score: 1.0 };
-      });
-      stages.push(semanticResult);
-      allThreats.push(...semanticResult.threats);
-    }
-
-    // Stage 4: Composition Testing
-    if (this.config.stages.includes('composition')) {
-      const compositionResult = await this.runStage('composition', async () => {
-        // Phase 2: Skill dependency graph + interaction testing
-        return { threats: [], score: 1.0 };
-      });
-      stages.push(compositionResult);
-      allThreats.push(...compositionResult.threats);
-    }
-
-    // Stage 5: Memory/Data Flow Analysis
-    if (this.config.stages.includes('dataflow')) {
-      const dataflowResult = await this.runStage('dataflow', async () => {
-        // Phase 2: Credential exfiltration + side-channel detection
-        return { threats: [], score: 1.0 };
-      });
-      stages.push(dataflowResult);
-      allThreats.push(...dataflowResult.threats);
-    }
+    const staticResult = await this.runStage('static', () => this.staticAnalyzer.analyze(skillPath, metadata));
+    stages.push(staticResult);
+    allThreats.push(...staticResult.threats);
 
     // Compute trust score across all stages
     const trustScore = this.scorer.compute(stages, metadata);
@@ -130,27 +86,6 @@ export class ClawGuardian {
       manifest: manifest || undefined,
       metadata,
       stages,
-    };
-  }
-
-  /**
-   * Scan an entire skill registry.
-   */
-  async scanRegistry(
-    registryUrl: string,
-    options: { concurrency?: number; outputFormat?: string; reportDir?: string } = {}
-  ) {
-    const startTime = Date.now();
-    // Phase 1: Registry crawling + batch scanning
-    // This will be implemented with the registry crawler module
-    return {
-      total: 0,
-      safe: 0,
-      review: 0,
-      blocked: 0,
-      results: [],
-      timestamp: new Date().toISOString(),
-      duration: Date.now() - startTime,
     };
   }
 
@@ -202,7 +137,7 @@ export class ClawGuardian {
     let description: string | undefined;
     let dependencies: Record<string, string> = {};
 
-    if (existsSync(pkgPath)) {
+    if (existsSync(pkgPath) && lstatSync(pkgPath).isFile()) {
       try {
         const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8'));
         name = pkg.name || name;
@@ -216,7 +151,7 @@ export class ClawGuardian {
     }
 
     const files = this.listFiles(skillPath);
-    const totalLines = files.reduce((sum, f) => {
+    const totalLines = files.filter(f => /\.(?:[cm]?[jt]sx?|md|sh|py|json|ya?ml)$/i.test(f)).reduce((sum, f) => {
       try {
         return sum + readFileSync(f, 'utf-8').split('\n').length;
       } catch {
@@ -241,26 +176,13 @@ export class ClawGuardian {
   }
 
   private listFiles(dir: string, depth = 0): string[] {
-    if (depth > 5) return [];
-    const { readdirSync, statSync } = require('fs');
+    if (depth > 64) throw new Error('Scan directory depth limit exceeded');
     const results: string[] = [];
-    try {
-      for (const entry of readdirSync(dir)) {
-        if (entry === 'node_modules' || entry === '.git' || entry === 'dist') continue;
-        const full = join(dir, entry);
-        try {
-          const stat = statSync(full);
-          if (stat.isDirectory()) {
-            results.push(...this.listFiles(full, depth + 1));
-          } else {
-            results.push(full);
-          }
-        } catch {
-          // Skip inaccessible files
-        }
-      }
-    } catch {
-      // Skip inaccessible directories
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (['node_modules', '.git', 'dist'].includes(entry.name)) continue;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) results.push(...this.listFiles(full, depth + 1));
+      if (entry.isFile()) results.push(full);
     }
     return results;
   }

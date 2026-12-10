@@ -1,8 +1,7 @@
 /**
  * ClawGuardian - Open-source security framework for AI agent skill ecosystems
  *
- * Static analysis, behavioral monitoring, trust scoring, and composition
- * risk detection for OpenClaw skills and plugins.
+ * Static analysis and policy scoring for AI agent skills and plugins.
  *
  * @packageDocumentation
  */

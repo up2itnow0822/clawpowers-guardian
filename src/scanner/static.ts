@@ -6,27 +6,13 @@
  */
 
 import { readFileSync } from 'fs';
+import { basename, relative } from 'path';
+import { instructionFindings, mcpFindings, sourceFindings, type Finding } from './source-rules';
 import type { Threat, SkillMetadata, ThreatSeverity } from '../types';
 
-// Known malicious patterns (expanded from Bitdefender ClawHub research)
-const MALICIOUS_PATTERNS: Array<{ pattern: RegExp; category: string; severity: ThreatSeverity; description: string }> = [
-  { pattern: /eval\s*\(/, category: 'code-injection', severity: 'high', description: 'Dynamic code execution via eval()' },
-  { pattern: /Function\s*\(/, category: 'code-injection', severity: 'high', description: 'Dynamic function construction' },
-  { pattern: /child_process/, category: 'system-access', severity: 'critical', description: 'Child process spawning capability' },
-  { pattern: /process\.env/, category: 'credential-access', severity: 'medium', description: 'Environment variable access (potential credential read)' },
-  { pattern: /\.ssh\//, category: 'credential-access', severity: 'critical', description: 'SSH key directory access' },
-  { pattern: /\/etc\/passwd/, category: 'system-access', severity: 'critical', description: 'System password file access' },
-  { pattern: /keychain|keyring|wallet.*key|private.*key|secret.*key/i, category: 'credential-access', severity: 'high', description: 'Potential credential/key access pattern' },
-  { pattern: /base64.*decode.*exec|exec.*base64.*decode/i, category: 'obfuscation', severity: 'critical', description: 'Base64-encoded code execution (common malware pattern)' },
-  { pattern: /require\s*\(\s*['"]https?:\/\//i, category: 'remote-code', severity: 'critical', description: 'Remote code loading via require()' },
-  { pattern: /fetch\s*\(\s*['"]https?:\/\/[^'"]*\.(onion|bit|i2p)/i, category: 'darknet', severity: 'critical', description: 'Darknet endpoint communication' },
-  { pattern: /XMLHttpRequest|ActiveXObject/i, category: 'network', severity: 'medium', description: 'Legacy network request API usage' },
-  { pattern: /document\.cookie|localStorage|sessionStorage/i, category: 'data-exfiltration', severity: 'high', description: 'Browser storage access (potential data theft)' },
-  { pattern: /crypto\.createCipher|crypto\.createDecipher/i, category: 'encryption', severity: 'medium', description: 'Deprecated crypto API usage' },
-  { pattern: /dns\.resolve|dgram\.createSocket/i, category: 'dns-tunneling', severity: 'high', description: 'DNS resolution or UDP socket (potential DNS tunneling)' },
-  { pattern: /net\.createServer|http\.createServer/i, category: 'server', severity: 'high', description: 'Server creation (potential reverse shell or C2)' },
-  { pattern: /AMOS|Atomic.*Stealer|infostealer/i, category: 'known-malware', severity: 'critical', description: 'Known malware signature match (AMOS infostealer)' },
-];
+const DEDUCTIONS: Record<ThreatSeverity, number> = {
+  critical: 0.25, high: 0.15, medium: 0.08, low: 0.03, info: 0,
+};
 
 // Known vulnerable or malicious npm packages
 const BLOCKLISTED_DEPS = new Set([
@@ -65,7 +51,7 @@ export class StaticAnalyzer {
     }
 
     // 2. Check for missing security indicators
-    if (!metadata.hasLockfile) {
+    if (Object.keys(metadata.dependencies).length && !metadata.hasLockfile) {
       threats.push({
         id: 'no-lockfile',
         stage: 'static',
@@ -103,72 +89,30 @@ export class StaticAnalyzer {
       deductions += 0.15;
     }
 
-    // 3. Scan source files for malicious patterns
     for (const file of metadata.files) {
-      if (!file.match(/\.(ts|js|mjs|cjs|py|sh|yaml|yml|json)$/)) continue;
+      const name = basename(file).toLowerCase();
+      const source = /\.(?:[cm]?[jt]s|[jt]sx)$/.test(name);
+      const mcp = name === 'mcp.json' || name === '.mcp.json';
+      const instructions = name === 'skill.md' || /\.(?:sh|bash|zsh|fish|py|ya?ml)$/.test(name)
+        || /(?:^|[/\\])hooks?(?:[/\\]|\.json$)/i.test(file);
+      if (!source && !mcp && !instructions) continue;
 
-      let content: string;
+      let findings: Finding[];
       try {
-        content = readFileSync(file, 'utf-8');
+        const content = readFileSync(file, 'utf-8');
+        findings = source ? sourceFindings(file, content)
+          : mcp ? mcpFindings(content) : instructionFindings(content);
       } catch {
-        continue;
+        findings = [{ category: 'scan-error', severity: 'high', description: 'Could not read or analyze file', line: 1 }];
       }
-
-      const lines = content.split('\n');
-
-      for (const pattern of MALICIOUS_PATTERNS) {
-        for (let i = 0; i < lines.length; i++) {
-          if (pattern.pattern.test(lines[i])) {
-            threats.push({
-              id: `pattern-${pattern.category}-${file}-${i + 1}`,
-              stage: 'static',
-              severity: pattern.severity,
-              category: pattern.category,
-              description: pattern.description,
-              file: file.replace(skillPath, '.'),
-              line: i + 1,
-              evidence: lines[i].trim().substring(0, 120),
-              remediation: `Review line ${i + 1} in ${file} for security implications`,
-            });
-
-            // Deductions based on severity
-            switch (pattern.severity) {
-              case 'critical': deductions += 0.25; break;
-              case 'high': deductions += 0.15; break;
-              case 'medium': deductions += 0.08; break;
-              case 'low': deductions += 0.03; break;
-            }
-          }
-        }
-      }
-
-      // 4. Check for excessive dependency count (>20 deps is suspicious for a skill)
-      if (Object.keys(metadata.dependencies).length > 20) {
-        threats.push({
-          id: 'excessive-deps',
-          stage: 'static',
-          severity: 'medium',
-          category: 'supply-chain',
-          description: `Excessive dependencies (${Object.keys(metadata.dependencies).length}). Large dependency trees increase attack surface.`,
-          owaspMapping: 'LLM05 - Supply Chain Vulnerabilities',
-          remediation: 'Audit and reduce dependencies to minimize supply chain risk',
-        });
-        deductions += 0.1;
-      }
-
-      // 5. Check for obfuscated code (high entropy strings)
-      const longStrings = content.match(/['"][^'"]{100,}['"]/g) || [];
-      if (longStrings.length > 3) {
-        threats.push({
-          id: `obfuscation-${file}`,
-          stage: 'static',
-          severity: 'high',
-          category: 'obfuscation',
-          description: `${longStrings.length} unusually long string literals detected. May indicate obfuscated code or embedded payloads.`,
-          file: file.replace(skillPath, '.'),
-          remediation: 'Review long string literals for encoded malicious content',
-        });
-        deductions += 0.2;
+      const path = relative(skillPath, file);
+      const seen = new Set<string>();
+      for (const finding of findings) {
+        const id = `${finding.category}-${path}-${finding.line}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        threats.push({ id, stage: 'static', file: path, ...finding });
+        deductions += DEDUCTIONS[finding.severity];
       }
     }
 

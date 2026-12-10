@@ -64,6 +64,7 @@ jobs:
             fi
             if has_npm_script build; then
               $RUN build
+              $RUN test -- --runInBand
               exit 0
             fi
             if has_npm_script typecheck; then

@@ -1,270 +1,53 @@
 # ClawGuardian
 
-**Open-source security framework for AI agent skill ecosystems.**
+ClawGuardian reviews JavaScript, TypeScript, skill instructions, MCP configuration,
+and shell hooks for static security findings. It reads files as data without
+installing or running the scanned skill.
 
-Static analysis, behavioral monitoring, trust scoring, and composition risk detection for OpenClaw skills and plugins.
+## Run locally
 
-[![npm version](https://img.shields.io/npm/v/clawpowers-guardian.svg)](https://www.npmjs.com/package/clawpowers-guardian)
-[![License: MIT](https://img.shields.io/github/license/up2itnow0822/clawguardian)](https://github.com/up2itnow0822/clawpowers-guardian/blob/main/LICENSE)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-blue.svg)](https://www.typescriptlang.org/)
-
----
-
-## The Problem
-
-The OpenClaw ecosystem has a security crisis:
-
-- **824 malicious skills** found on ClawHub (20% of the registry) deploying AMOS infostealer
-- **CVE-2026-25253**: Remote Code Execution on 17,500+ exposed instances
-- **Hong Kong government** banned OpenClaw from all government departments
-- **Zero tools exist** to scan skills before installation or verify registry integrity
-
-Existing solutions (NanoClaw, IronClaw, NemoClaw) solve **containment** -- they sandbox the agent so a bad skill can't escape. But they don't tell you **which skills are bad before you install them**.
-
-ClawGuardian solves the other half: **detection, analysis, and trust scoring before a skill ever runs.**
-
-## How It Works
-
-ClawGuardian implements a 5-stage scanning pipeline:
-
-```
-Stage 1: Static Analysis (AST-based)
-    Dependency audit, permission scope, known malware signatures
-        |
-Stage 2: Dynamic Analysis (sandboxed execution)
-    Runtime behavior monitoring in isolated environment
-        |
-Stage 3: Semantic Analysis (LLM-assisted)
-    Prompt injection detection, DAN variant scanning, tokenization attacks
-        |
-Stage 4: Composition Testing
-    Skill dependency graphs, co-installation risk, chain attack detection
-        |
-Stage 5: Memory/Data Flow Analysis
-    Credential exfiltration patterns, DNS tunneling, side-channel detection
+```sh
+npm ci
+npm run build
+node dist/cli/index.js scan ./my-skill
+node dist/cli/index.js ci ./my-skill --format sarif --output findings.sarif
 ```
 
-Each stage catches attacks the previous stage misses. Traditional SAST won't detect prompt injection via skill outputs. Sandboxing won't catch composition attacks where two safe skills become dangerous together. ClawGuardian runs all five.
+CI mode exits 1 when findings block the scan. Add `--fail-on-review` to fail on
+findings requiring manual review. JSON and SARIF can go to standard output or a
+file with `--output`.
 
-## Quick Start
+**Passed Static Scan** means the scan did not reach a configured review or
+block threshold. Review findings before installing a skill. The analysis uses
+syntax and text rules and may miss indirect data flows or flag legitimate code.
 
-Published on npm as [`clawpowers-guardian`](https://www.npmjs.com/package/clawpowers-guardian). This project is not affiliated with the npm package [`clawguardian`](https://www.npmjs.com/package/clawguardian), which is a different, unrelated project.
+## GitHub Actions
 
-```bash
-npm i clawpowers-guardian
-```
-
-### Scan a skill before installation
-
-```typescript
-import { ClawGuardian } from 'clawpowers-guardian';
-
-const guardian = new ClawGuardian({
-  stages: ['static', 'dynamic', 'semantic'],
-  policy: './clawguardian.config.yaml'
-});
-
-const result = await guardian.scan('./skills/untrusted-skill/');
-
-console.log(result.trustScore);    // 0.0 - 1.0
-console.log(result.threats);       // Array of detected threats
-console.log(result.recommendation); // 'safe' | 'review' | 'block'
-
-if (result.recommendation === 'block') {
-  console.log('Skill blocked:', result.threats[0].description);
-  // "Skill blocked: Detected credential-shaped strings in network output"
-}
-```
-
-### Policy configuration
+After checkout, call the composite action using a reviewed commit SHA. To put
+results in GitHub's Security tab, enable code scanning and give the upload job
+`security-events: write`. Fork PR credentials may have limited upload access.
 
 ```yaml
-# clawguardian.config.yaml
-clawguardian:
-  scanStages:
-    - static
-    - dynamic
-    - semantic
-    - composition
-    - dataflow
-
-  trustThresholds:
-    block: 0.3      # Below 0.3 = auto-block
-    review: 0.7     # 0.3 - 0.7 = manual review required
-    safe: 0.7       # Above 0.7 = safe to install
-
-  capabilities:
-    maxNetworkEndpoints: 5
-    allowedProtocols:
-      - https
-    blockedPatterns:
-      - "*.onion"
-      - "raw.githubusercontent.com/*/malware/*"
-
-  composition:
-    maxSkillChainDepth: 3
-    blockUnknownInteractions: true
-
-  reporting:
-    format: sarif    # SARIF, JSON, or plain text
-    outputDir: ./reports
-    siem:
-      webhook: "https://your-siem.example.com/api/events"
+- uses: up2itnow0822/clawpowers-guardian@REVIEWED_COMMIT_SHA
+  id: guardian
+  with:
+    path: skills/example
+    fail-on-review: "true"
+- uses: github/codeql-action/upload-sarif@v4
+  if: ${{ always() && steps.guardian.outputs.sarif != '' }}
+  with:
+    sarif_file: ${{ steps.guardian.outputs.sarif }}
 ```
 
-### Scan a skill registry
+The model scores represent static findings only. Paths in SARIF resolve
+relative to the checkout when the CLI runs from its root.
 
-```typescript
-const registry = await guardian.scanRegistry('https://clawhub.example.com/api/skills', {
-  concurrency: 10,
-  outputFormat: 'sarif',
-  reportDir: './audit-reports'
-});
+## Development
 
-console.log(`Scanned: ${registry.total}`);
-console.log(`Safe: ${registry.safe}`);
-console.log(`Blocked: ${registry.blocked}`);
-console.log(`Review needed: ${registry.review}`);
+```sh
+npm ci
+npm run build
+npm test -- --runInBand
 ```
 
-## Capability Manifest System
-
-ClawGuardian introduces capability manifests for agent skills -- like Android app permissions but for AI agent tools:
-
-```yaml
-# skill-manifest.yaml (required in every skill)
-name: "my-data-analyzer"
-version: "1.0.0"
-capabilities:
-  network:
-    endpoints:
-      - "https://api.openai.com/*"
-    protocols: ["https"]
-  filesystem:
-    read: ["./data/*"]
-    write: ["./output/*"]
-  memory:
-    reads: ["conversation_history"]
-    writes: []
-  tools:
-    calls: ["web_fetch", "exec"]
-    blockedTools: ["message", "gateway"]
-```
-
-The platform enforces these at skill-call time. If a skill tries to access a capability it didn't declare, ClawGuardian blocks the action and logs the violation.
-
-## OWASP Mapping
-
-ClawGuardian directly mitigates OWASP Top 10 for LLM Applications:
-
-| OWASP | Threat | ClawGuardian Stage |
-|-------|--------|--------------------|
-| LLM05 | Supply Chain Vulnerabilities | Static Analysis + Registry Scanning |
-| LLM07 | Insecure Plugin Design | Capability Manifests + Composition Testing |
-| LLM08 | Excessive Agency | Policy Engine + Permission Enforcement |
-| LLM01 | Prompt Injection | Semantic Analysis (LLM-assisted detection) |
-| LLM02 | Insecure Output Handling | Data Flow Analysis |
-| LLM06 | Sensitive Information Disclosure | Memory/Credential Exfiltration Detection |
-
-## Architecture
-
-```
-clawpowers-guardian/
-├── src/
-│   ├── scanner/
-│   │   ├── static.ts        # AST-based code analysis
-│   │   ├── dynamic.ts       # Sandboxed execution monitor
-│   │   ├── semantic.ts      # LLM-assisted injection detection
-│   │   ├── composition.ts   # Skill chain risk analysis
-│   │   └── dataflow.ts      # Memory/credential exfiltration
-│   ├── policy/
-│   │   ├── engine.ts        # Policy evaluation engine
-│   │   ├── manifest.ts      # Capability manifest parser
-│   │   └── scoring.ts       # Trust score computation
-│   ├── registry/
-│   │   ├── crawler.ts       # ClawHub registry scanner
-│   │   ├── signer.ts        # Cryptographic skill signing
-│   │   └── monitor.ts       # CVE monitoring + forced updates
-│   ├── reporting/
-│   │   ├── sarif.ts         # SARIF format output
-│   │   ├── siem.ts          # SOAR/SIEM webhook integration
-│   │   └── sbom.ts          # Software Bill of Materials
-│   └── cli/
-│       └── index.ts         # CLI entry point
-├── tests/
-├── package.json
-├── tsconfig.json
-└── LICENSE
-```
-
-## CLI
-
-```bash
-# Scan a single skill
-npx clawpowers-guardian scan ./skills/my-skill/
-
-# Scan with specific policy
-npx clawpowers-guardian scan ./skills/my-skill/ --config ./clawguardian.config.yaml
-
-# Audit an entire registry
-npx clawpowers-guardian audit https://clawhub.example.com/api/skills
-
-# Generate SBOM for installed skills
-npx clawpowers-guardian sbom --output ./sbom.json
-
-# CI/CD integration (exit code 1 if any skill fails policy)
-npx clawpowers-guardian ci --fail-on-review
-```
-
-## CI/CD Integration
-
-```yaml
-# GitHub Actions
-- name: ClawGuardian Skill Audit
-  run: npx clawpowers-guardian ci --config .clawguardian.yaml --fail-on-review
-```
-
-## Enterprise Features
-
-- **SOAR/SIEM Integration**: Webhook API for real-time threat events
-- **SBOM Generation**: Software Bill of Materials for every installed skill
-- **Bulk Allowlist Import**: CSV/JSON import for pre-approved skills
-- **Custom Security Policies**: Organization-specific rules and thresholds
-
-## Standards Alignment
-
-| Standard | ClawGuardian Coverage |
-|----------|----------------------|
-| NIST AI RMF | MAP, MEASURE, MANAGE functions |
-| ISO/IEC 42001 | AI management system controls |
-| CISA SSDF | Secure software development practices |
-| OWASP Top 10 LLM | 6 of 10 categories (see mapping above) |
-
-**Note:** No CVSS equivalent exists for agent skill vulnerabilities. ClawGuardian's Trust Score is the first standardized scoring framework for this category.
-
-## Roadmap
-
-- [x] Phase 1: Static analysis + trust scoring (open-source)
-- [ ] Phase 2: Dynamic + semantic analysis (partnership beta)
-- [ ] Phase 3: Verified Skills Registry (full launch)
-- [ ] Capability Manifest standard proposal (working group)
-- [ ] CVSS-equivalent scoring standard for agent vulnerabilities
-
-## Contributing
-
-We welcome contributions. Visit the [issue tracker](https://github.com/up2itnow0822/clawpowers-guardian/issues) to discuss proposed improvements.
-
-## License
-
-MIT License. See [LICENSE](LICENSE) for details.
-
-## About
-
-ClawGuardian is built by [AI Agent Economy](https://ai-agent-economy.hashnode.dev) -- the end-to-end platform for autonomous agent commerce (wallets, payments, marketplace, security).
-
-- npm: [agentwallet-sdk](https://www.npmjs.com/package/agentwallet-sdk)
-- GitHub: [github.com/up2itnow0822](https://github.com/up2itnow0822)
-- X: [@AgentEconoemy](https://x.com/AgentEconoemy)
-- Hashnode: [ai-agent-economy.hashnode.dev](https://ai-agent-economy.hashnode.dev)
-
-> *This project was created with AI assistance and is maintained by humans and AI agents working together.*
+[MIT License](LICENSE)

@@ -3,10 +3,7 @@
  * `prepare` hook: build a clean dist/ for `npm pack`, `npm publish` and
  * GitHub (git-dependency) installs.
  *
- * TypeScript is a devDependency, so a source-checkout install with dev deps
- * omitted (`npm ci --omit=dev`, NODE_ENV=production) has no compiler. That
- * case skips the build instead of failing; packing or publishing without a
- * compiler is still a hard error so a dist-less tarball can never ship.
+ * TypeScript ships as a runtime dependency for the source parser.
  */
 const { rmSync } = require('fs');
 const { join } = require('path');
