@@ -47,10 +47,8 @@
     "node": ">=18.0.0"
   },
   "dependencies": {
-    "chalk": "^5.3.0",
-    "glob": "^10.3.0",
-    "yaml": "^2.3.0",
-    "typescript": "^5.4.0"
+    "typescript": "^5.4.0",
+    "yaml": "^2.3.0"
   },
   "devDependencies": {
     "@types/jest": "^29.5.0",
