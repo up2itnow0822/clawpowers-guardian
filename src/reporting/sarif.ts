@@ -83,7 +83,7 @@ export class SarifReporter {
         tool: {
           driver: {
             name: 'ClawGuardian',
-            version: '0.1.0',
+            version: require('../../package.json').version,
             rules,
           },
         },

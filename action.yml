@@ -6,7 +6,7 @@ inputs:
     default: "."
   fail-on-review:
     description: Fail when static findings require manual review
-    default: "false"
+    default: "true"
 outputs:
   sarif:
     description: Absolute path to the generated SARIF report
@@ -14,7 +14,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
       with:
         node-version: "24"
     - name: Build scanner
@@ -39,7 +39,17 @@ runs:
           *) echo "Scan path must be inside the workspace" >&2; exit 2 ;;
         esac
         report="$(mktemp -d "$RUNNER_TEMP/clawguardian-XXXXXX")/results.sarif"
-        echo "sarif=$report" >> "$GITHUB_OUTPUT"
         flags=()
-        if [[ "$FAIL_ON_REVIEW" == "true" ]]; then flags+=(--fail-on-review); fi
-        node "$GITHUB_ACTION_PATH/dist/cli/index.js" ci "$scan_dir" --format sarif --output "$report" "${flags[@]}"
+        case "$FAIL_ON_REVIEW" in
+          true) flags+=(--fail-on-review) ;;
+          false) ;;
+          *) exit 2 ;;
+        esac
+        revision="$(git rev-parse --verify HEAD)"
+        action_root="$GITHUB_ACTION_PATH"
+        code=0
+        node "$action_root/scripts/scan-gate.cjs" "$revision" "$report" "$scan_dir" "${flags[@]}" || code=$?
+        if [[ "$code" == 0 || "$code" == 1 ]]; then
+          echo "sarif=$report" >> "$GITHUB_OUTPUT"
+        fi
+        exit "$code"

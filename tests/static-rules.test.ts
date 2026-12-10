@@ -88,7 +88,12 @@ test('does not follow a capability manifest symlink', async () => {
   writeFileSync(manifest, 'name: outside\nversion: 1.0.0');
   mkdirSync(join(root, 'scan'));
   symlinkSync(manifest, join(root, 'scan', 'skill-manifest.yaml'));
-  const result = await new ClawGuardian().scan(join(root, 'scan'));
-  expect(result.manifest).toBeUndefined();
-  expect(result.metadata.hasManifest).toBe(false);
+  await expect(new ClawGuardian().scan(join(root, 'scan'))).rejects.toThrow('regular file');
 });
+
+test.each(['[', 'name: 4\nversion: 1.0.0', 'name: ok\nversion: 1.0.0\ncapabilities: []'])(
+  'invalid manifest blocks the scan: %s', async contents => {
+    writeFileSync(join(root, 'skill-manifest.yaml'), contents);
+    await expect(new ClawGuardian().scan(root)).rejects.toThrow('skill-manifest.yaml');
+  },
+);

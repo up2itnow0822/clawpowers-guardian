@@ -51,3 +51,8 @@ npm test -- --runInBand
 ```
 
 [MIT License](LICENSE)
+
+The Action fails on review by default and enforces a 60-second scan deadline.
+Only complete SARIF is exposed. Reports identify the checked-out commit,
+scanner version and compiled source-rule digest. External rule feeds are
+disabled. Only bundled rules run.
