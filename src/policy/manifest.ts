@@ -2,7 +2,7 @@
  * Manifest Parser - Reads and validates skill capability manifests
  */
 
-import { readFileSync, existsSync } from 'fs';
+import { readFileSync, lstatSync } from 'fs';
 import { join } from 'path';
 import { parse as parseYaml } from 'yaml';
 import type { CapabilityManifest } from '../types';
@@ -10,9 +10,8 @@ import type { CapabilityManifest } from '../types';
 export class ManifestParser {
   static parse(skillPath: string): CapabilityManifest | null {
     const manifestPath = join(skillPath, 'skill-manifest.yaml');
-    if (!existsSync(manifestPath)) return null;
-
     try {
+      if (!lstatSync(manifestPath).isFile()) return null;
       const raw = readFileSync(manifestPath, 'utf-8');
       const parsed = parseYaml(raw) as CapabilityManifest;
 

@@ -82,3 +82,13 @@ test('walk skips file and directory symlinks', async () => {
   symlinkSync(root, join(root, 'scan', 'loop'));
   expect((await new ClawGuardian().scan(join(root, 'scan'))).metadata.files).toEqual([]);
 });
+
+test('does not follow a capability manifest symlink', async () => {
+  const manifest = join(root, 'manifest.yaml');
+  writeFileSync(manifest, 'name: outside\nversion: 1.0.0');
+  mkdirSync(join(root, 'scan'));
+  symlinkSync(manifest, join(root, 'scan', 'skill-manifest.yaml'));
+  const result = await new ClawGuardian().scan(join(root, 'scan'));
+  expect(result.manifest).toBeUndefined();
+  expect(result.metadata.hasManifest).toBe(false);
+});

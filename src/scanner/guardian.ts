@@ -130,7 +130,6 @@ export class ClawGuardian {
 
   private extractMetadata(skillPath: string): SkillMetadata {
     const pkgPath = join(skillPath, 'package.json');
-    const skillMdPath = join(skillPath, 'SKILL.md');
     let name = basename(skillPath);
     let version = '0.0.0';
     let author: string | undefined;
@@ -168,7 +167,7 @@ export class ClawGuardian {
       files,
       totalLines,
       hasTests: files.some(f => f.includes('test') || f.includes('spec')),
-      hasManifest: existsSync(join(skillPath, 'skill-manifest.yaml')),
+      hasManifest: files.includes(join(skillPath, 'skill-manifest.yaml')),
       hasLockfile: existsSync(join(skillPath, 'package-lock.json')) ||
                    existsSync(join(skillPath, 'yarn.lock')) ||
                    existsSync(join(skillPath, 'pnpm-lock.yaml')),
