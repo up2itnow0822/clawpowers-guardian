@@ -110,3 +110,22 @@ jobs:
 
           echo "No standard toolchain detected; verifying repository contents"
           test -n "$(ls -A)"
+
+  action-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./
+        id: guardian
+        with:
+          path: tests/fixtures/hello-skill
+      - name: Verify SARIF output
+        env:
+          SARIF_REPORT: ${{ steps.guardian.outputs.sarif }}
+        run: |
+          node -e 'const fs = require("node:fs"); const report = JSON.parse(fs.readFileSync(process.env.SARIF_REPORT)); if (report.version !== "2.1.0" || report.runs.length !== 1) process.exit(1); console.log("SARIF " + report.version + " verified");'

@@ -38,7 +38,7 @@ runs:
           "$workspace"|"$workspace"/*) ;;
           *) echo "Scan path must be inside the workspace" >&2; exit 2 ;;
         esac
-        report="$(mktemp "$RUNNER_TEMP/clawguardian-XXXXXX").sarif"
+        report="$(mktemp -d "$RUNNER_TEMP/clawguardian-XXXXXX")/results.sarif"
         echo "sarif=$report" >> "$GITHUB_OUTPUT"
         flags=()
         if [[ "$FAIL_ON_REVIEW" == "true" ]]; then flags+=(--fail-on-review); fi
