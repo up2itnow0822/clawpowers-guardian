@@ -1,0 +1,55 @@
+name: ClawGuardian Static Scan
+description: Scan agent skills and write a SARIF report for GitHub code scanning
+inputs:
+  path:
+    description: Skill directory relative to the GitHub workspace
+    default: "."
+  fail-on-review:
+    description: Fail when static findings require manual review
+    default: "true"
+outputs:
+  sarif:
+    description: Absolute path to the generated SARIF report
+    value: ${{ steps.scan.outputs.sarif }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: "24"
+    - name: Build scanner
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        npm ci --ignore-scripts
+        npm run build
+    - name: Scan checked-out files
+      id: scan
+      shell: bash
+      env:
+        SCAN_PATH: ${{ inputs.path }}
+        FAIL_ON_REVIEW: ${{ inputs.fail-on-review }}
+      run: |
+        set -euo pipefail
+        cd "$GITHUB_WORKSPACE"
+        scan_dir="$(cd -- "$SCAN_PATH" && pwd -P)"
+        workspace="$(pwd -P)"
+        case "$scan_dir" in
+          "$workspace"|"$workspace"/*) ;;
+          *) echo "Scan path must be inside the workspace" >&2; exit 2 ;;
+        esac
+        report="$(mktemp -d "$RUNNER_TEMP/clawguardian-XXXXXX")/results.sarif"
+        flags=()
+        case "$FAIL_ON_REVIEW" in
+          true) flags+=(--fail-on-review) ;;
+          false) ;;
+          *) exit 2 ;;
+        esac
+        revision="$(git rev-parse --verify HEAD)"
+        action_root="$GITHUB_ACTION_PATH"
+        code=0
+        node "$action_root/scripts/scan-gate.cjs" "$revision" "$report" "$scan_dir" "${flags[@]}" || code=$?
+        if [[ "$code" == 0 || "$code" == 1 ]]; then
+          echo "sarif=$report" >> "$GITHUB_OUTPUT"
+        fi
+        exit "$code"

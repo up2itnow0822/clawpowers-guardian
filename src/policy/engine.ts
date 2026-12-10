@@ -22,14 +22,14 @@ export class PolicyEngine {
   }
 
   recommend(trustScore: TrustScore, threats: Threat[]): Recommendation {
-    const hasCritical = threats.some(t => t.severity === 'critical');
+    const hasCritical = threats.some(t => t.severity === 'critical' || t.category === 'scan-error');
     if (hasCritical) return 'block';
 
     const blockThreshold = this.getThreshold('block');
     const reviewThreshold = this.getThreshold('review');
 
     if (trustScore.overall < blockThreshold) return 'block';
-    if (trustScore.overall < reviewThreshold) return 'review';
+    if (threats.some(t => t.severity === 'high') || trustScore.overall < reviewThreshold) return 'review';
     return 'safe';
   }
 }

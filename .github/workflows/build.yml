@@ -17,11 +17,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Setup Node
         if: hashFiles('package.json') != ''
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
 
@@ -64,6 +66,7 @@ jobs:
             fi
             if has_npm_script build; then
               $RUN build
+              $RUN test -- --runInBand
               exit 0
             fi
             if has_npm_script typecheck; then
@@ -109,3 +112,22 @@ jobs:
 
           echo "No standard toolchain detected; verifying repository contents"
           test -n "$(ls -A)"
+
+  action-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./
+        id: guardian
+        with:
+          path: tests/fixtures/hello-skill
+      - name: Verify SARIF output
+        env:
+          SARIF_REPORT: ${{ steps.guardian.outputs.sarif }}
+        run: |
+          node -e 'const fs = require("node:fs"); const report = JSON.parse(fs.readFileSync(process.env.SARIF_REPORT)); if (report.version !== "2.1.0" || report.runs.length !== 1) process.exit(1); console.log("SARIF " + report.version + " verified");'

@@ -2,7 +2,8 @@
  * SARIF Reporter - Generates SARIF 2.1.0 format reports for CI/CD integration
  */
 
-import type { ScanResult, Threat } from '../types';
+import { relative, resolve, sep } from 'path';
+import type { ScanResult } from '../types';
 
 interface SarifReport {
   $schema: string;
@@ -35,8 +36,11 @@ interface SarifResult {
 }
 
 export class SarifReporter {
-  static generate(result: ScanResult): SarifReport {
+  static generate(result: ScanResult, sourceRoot = result.skillPath): SarifReport {
     const rules: SarifRule[] = [];
+    const rootToSkill = relative(sourceRoot, result.skillPath);
+    const reportRoot = rootToSkill === '..' || rootToSkill.startsWith('..' + sep)
+      ? result.skillPath : sourceRoot;
     const results: SarifResult[] = [];
     const seenRules = new Set<string>();
 
@@ -62,7 +66,8 @@ export class SarifReporter {
       if (threat.file) {
         sarifResult.locations = [{
           physicalLocation: {
-            artifactLocation: { uri: threat.file },
+            artifactLocation: { uri: relative(reportRoot, resolve(result.skillPath, threat.file))
+              .split(sep).map(encodeURIComponent).join('/') },
             ...(threat.line ? { region: { startLine: threat.line } } : {}),
           },
         }];
@@ -78,7 +83,7 @@ export class SarifReporter {
         tool: {
           driver: {
             name: 'ClawGuardian',
-            version: '0.1.0',
+            version: require('../../package.json').version,
             rules,
           },
         },
