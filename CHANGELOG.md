@@ -1,6 +1,8 @@
 # Changelog
 
-## [0.2.0] - Unreleased
+## [0.2.1] - Unreleased
+
+Note: `v0.2.0` was an unpublished diverged tag at `34ae61a3` and is left untouched.
 
 ### Added
 - Scan agent skill source and manifests with static checks for sensitive file access, credential collection, and unsafe execution.
