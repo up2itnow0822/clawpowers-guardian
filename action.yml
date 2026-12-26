@@ -1,5 +1,8 @@
 name: ClawGuardian Static Scan
 description: Scan agent skills and write a SARIF report for GitHub code scanning
+branding:
+  icon: shield
+  color: green
 inputs:
   path:
     description: Skill directory relative to the GitHub workspace

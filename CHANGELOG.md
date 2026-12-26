@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.1] - Unreleased
+
+Note: `v0.2.0` was an unpublished diverged tag at `34ae61a3` and is left untouched.
+
+### Added
+- Scan agent skill source and manifests with static checks for sensitive file access, credential collection, and unsafe execution.
+- Add the ClawGuardian composite GitHub Action with a SARIF report and a configurable review gate.
+- Add Marketplace branding with a green shield.
+
 ## [0.1.1] - 2026-10-07
 
 Docs only. The shipped code (`dist/`) is byte-identical to 0.1.0.
